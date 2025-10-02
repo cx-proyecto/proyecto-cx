@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plantilla de Experiencia de Usuario Interactiva - Firebase</title>
+    
+    <!-- CDNs para exportación a PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <style>
+        /* Estilos CSS originales */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f5f7;
+            color: #172B4D;
+        }
+
+        /* Contenedor principal para centrar el mapa y controles */
+        .main-content {
+            max-width: 1400px;
+            margin: auto;
+        }
+
+        /* Estilos para el área de controles (Nuevo, Seleccionar, Exportar) */
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 0;
+            margin-bottom: 10px;
+            background-color: #FFFFFF;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            padding: 15px;
+        }
+
+        .map-title-display {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #403294; /* Color similar al de los marcadores */
+            min-width: 250px;
+        }
+
+        .controls-right button, .controls-right select {
+            padding: 8px 15px;
+            border-radius: 4px;
+            border: 1px solid #DFE1E6;
+            cursor: pointer;
+            font-weight: 500;
+            transition: background-color 0.2s, box-shadow 0.2s;
+            margin-left: 10px;
+        }
+
+        .controls-right button {
+            background-color: #4C9AFF;
+            color: white;
+        }
+
+        .controls-right button:hover {
+            background-color: #0052CC;
+        }
+        
+        .controls-right select {
+            background-color: #FAFBFC;
+            color: #172B4D;
+        }
+
+
+        .container {
+            display: grid;
+            /* Se mantiene la estructura de 8 columnas: 200px (Label) + 7 * 1fr (Datos) */
+            grid-template-columns: 200px repeat(7, 1fr); 
+            width: 100%;
+            border: 1px solid #DFE1E6;
+            background-color: #FFFFFF;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            border-radius: 8px;
+            overflow: hidden; 
+        }
+
+        .container > div {
+            border-bottom: 1px solid #DFE1E6;
+            border-right: 1px solid #DFE1E6;
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 40px;
+            box-sizing: border-box;
+            font-size: 13px; /* Reducido para mejor ajuste de texto */
+        }
+
+        /* Resetear el borde derecho para la última columna */
+        .container > div:nth-child(8n) {
+            border-right: none;
+        }
+        
+        .row-label {
+            background-color: #f0e6e6;
+            font-weight: 600;
+            font-size: 14px;
+            text-align: right;
+            justify-content: flex-end;
+            padding-right: 20px;
+        }
+
+        .row-label.sub-label {
+            background-color: #FAFBFC;
+            font-weight: 400;
+            justify-content: flex-end;
+            color: #42526E;
+        }
+
+        .header-label {
+            background-color: #fff;
+            border: none;
+            border-top-left-radius: 8px; 
+        }
+
+        .header-title {
+            font-size: 16px;
+            font-weight: bold;
+            color: #0052CC;
+            background-color: #DEEBFF;
+            border-color: #B3D4FF;
+        }
+
+        /* Ajustes para la última columna de la cabecera */
+        .header-title.after { 
+            grid-column: span 2; 
+            border-top-right-radius: 8px;
+        }
+        .header-title.before { grid-column: span 4; }
+        .header-title.during { grid-column: span 1; }
+
+        .cell {
+            background-color: #fff;
+        }
+
+        /* Reglas para celdas consolidadas */
+        .cell.consolidated[colspan="4"] { grid-column: span 4; }
+        .cell.consolidated[colspan="1"] { grid-column: span 1; }
+        .cell.consolidated[colspan="2"] { grid-column: span 2; }
+
+
+        .editable {
+            cursor: text;
+        }
+        .editable:focus {
+            background-color: #F4F5F7;
+            outline: 2px solid #4C9AFF;
+            border-radius: 4px;
+        }
+
+        .interactive-cell {
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+        .interactive-cell:hover {
+            background-color: #f0f8ff;
+        }
+
+        .experience-cell {
+            font-size: 24px;
+        }
+        .experience-cell.selected {
+            background-color: #e3fcef;
+            box-shadow: inset 0 0 0 2px #00B8D9;
+        }
+
+        .mark-cell.selected {
+            background-color: #e9e7fd;
+            box-shadow: inset 0 0 0 2px #403294;
+        }
+        .mark-cell.selected::before {
+            content: '✔';
+            color: #403294;
+            font-size: 20px;
+        }
+
+        /* --- Custom Modal Styles --- */
+        .modal-backdrop {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            transition: opacity 0.3s ease;
+        }
+
+        .modal-backdrop.hidden {
+            display: none;
+            opacity: 0;
+        }
+        .modal-backdrop:not(.hidden) {
+            opacity: 1;
+        }
+
+        .modal-content {
+            background-color: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            width: 90%;
+            max-width: 400px;
+        }
+
+        .modal-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+            color: #403294;
+        }
+
+        .modal-input {
+            width: 100%;
+            padding: 10px;
+            margin: 15px 0;
+            border: 1px solid #DFE1E6;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .modal-btn {
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: background-color 0.2s;
+            border: none;
+        }
+
+        .modal-btn.cancel {
+            background-color: #DFE1E6;
+            color: #172B4D;
+        }
+        .modal-btn.cancel:hover {
+            background-color: #C1C7D0;
+        }
+
+        .modal-btn.primary {
+            background-color: #4C9AFF;
+            color: white;
+        }
+        .modal-btn.primary:hover {
+            background-color: #0052CC;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .main-content {
+                margin: 0;
+            }
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+                padding: 10px;
+            }
+            .map-title-display {
+                margin-bottom: 10px;
+                text-align: center;
+            }
+            .controls-right {
+                display: flex;
+                justify-content: space-between;
+            }
+            .controls-right button, .controls-right select {
+                margin-left: 0;
+                margin-top: 5px;
+                flex-grow: 1;
+                font-size: 12px;
+            }
+            .container {
+                /* Forcing scroll on mobile for large tables */
+                display: block;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                width: 100%;
+                min-width: 900px; /* Asegura que la tabla no se colapse demasiado */
+                border-radius: 0;
+            }
+            .container > div {
+                min-height: 30px;
+                font-size: 11px;
+            }
+        }
+    </style>
+    
+</head>
+<body>
+    
+    <div class="main-content">
+        <!-- Controles de la Aplicación -->
+        <div class="controls">
+            <div class="map-title-display" id="mapTitleDisplay">Cargando mapa...</div>
+            <div class="controls-right">
+                <button id="createNewMapBtn">➕ Crear Nuevo Mapa</button>
+                <select id="mapSelector" title="Seleccionar Mapa"></select>
+                <button id="exportPdfBtn">📄 Exportar a PDF</button>
+            </div>
+        </div>
+
+        <!-- El Mapa de Experiencia -->
+        <div class="container" id="journeyMap">
+            <!-- Fila de Títulos de Fase (4 + 1 + 2 = 7 columnas de datos) -->
+            <div class="header-label"></div>
+            <div class="header-title before">ANTES</div>
+            <div class="header-title during">DURANTE</div>
+            <div class="header-title after">DESPUÉS</div>
+
+            <!-- Fila de Etapas (DISEÑO CONSOLIDADO: 4 + 1 + 2) -->
+            <div class="row-label" data-row-key="etapas">Etapas</div>
+            <div class="cell editable consolidated" data-row="etapas" data-col="1" contenteditable="true" colspan="4" style="background-color: #E6F7FF; font-weight: bold;">Afiliación de empresa</div>
+            <div class="cell editable consolidated" data-row="etapas" data-col="5" contenteditable="true" colspan="1" style="background-color: #FFFBE6; font-weight: bold;">Relacionamiento</div>
+            <div class="cell editable consolidated" data-row="etapas" data-col="6" contenteditable="true" colspan="2" style="background-color: #F0FFF4; font-weight: bold;">Pago de aportes</div>
+
+            <!-- Fila Puntos de Contacto (Mantienen 7 columnas individuales) -->
+            <div class="row-label" data-row-key="puntosContacto">Puntos de contacto</div>
+            <div class="cell editable" data-row="puntosContacto" data-col="1" contenteditable="true">Web / Email</div>
+            <div class="cell editable" data-row="puntosContacto" data-col="2" contenteditable="true">Llamada CAS</div>
+            <div class="cell editable" data-row="puntosContacto" data-col="3" contenteditable="true">Docs físicos</div>
+            <div class="cell editable" data-row="puntosContacto" data-col="4" contenteditable="true">Email automático</div>
+            <div class="cell editable" data-row="puntosContacto" data-col="5" contenteditable="true">WhatsApp / Chatbot</div>
+            <div class="cell editable" data-row="puntosContacto" data-col="6" contenteditable="true">Portal de Aportes</div>
+            <div class="cell editable" data-row="puntosContacto" data-col="7" contenteditable="true">Email / Portal</div>
+
+            <!-- Fila Actividades del cliente -->
+            <div class="row-label" data-row-key="actividadesCliente">Actividades del cliente</div>
+            <div class="cell editable" data-row="actividadesCliente" data-col="1" contenteditable="true">Investiga en web</div>
+            <div class="cell editable" data-row="actividadesCliente" data-col="2" contenteditable="true">Llama a preguntar</div>
+            <div class="cell editable" data-row="actividadesCliente" data-col="3" contenteditable="true">Reúne y envía Docs</div>
+            <div class="cell editable" data-row="actividadesCliente" data-col="4" contenteditable="true">Espera respuesta</div>
+            <div class="cell editable" data-row="actividadesCliente" data-col="5" contenteditable="true">Pregunta una duda</div>
+            <div class="cell editable" data-row="actividadesCliente" data-col="6" contenteditable="true">Paga el aporte</div>
+            <div class="cell editable" data-row="actividadesCliente" data-col="7" contenteditable="true">Verifica estado</div>
+
+            <!-- Fila Expectativas -->
+            <div class="row-label" data-row-key="expectativas">Expectativas</div>
+            <div class="cell editable" data-row="expectativas" data-col="1" contenteditable="true">Claridad</div>
+            <div class="cell editable" data-row="expectativas" data-col="2" contenteditable="true">Rapidez</div>
+            <div class="cell editable" data-row="expectativas" data-col="3" contenteditable="true">Sencillez</div>
+            <div class="cell editable" data-row="expectativas" data-col="4" contenteditable="true">Cumplimiento</div>
+            <div class="cell editable" data-row="expectativas" data-col="5" contenteditable="true">Personalización</div>
+            <div class="cell editable" data-row="expectativas" data-col="6" contenteditable="true">Facilidad</div>
+            <div class="cell editable" data-row="expectativas" data-col="7" contenteditable="true">Cero errores</div>
+
+            <!-- Fila Nivel de Experiencia (Título) -->
+            <div class="row-label" data-row-key="nivelExperiencia">Nivel de Experiencia</div>
+            <div class="cell" colspan="7" style="background-color: #fcf8e3;">Línea de Experiencia</div>
+            
+            <!-- Filas de Emojis (Experiencia) -->
+            <div class="row-label sub-label" data-row-key="exp_wow">WOW</div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_wow" data-col="1" data-emoji="😍"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_wow" data-col="2" data-emoji="😍"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_wow" data-col="3" data-emoji="😍"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_wow" data-col="4" data-emoji="😍"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_wow" data-col="5" data-emoji="😍"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_wow" data-col="6" data-emoji="😍"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_wow" data-col="7" data-emoji="😍"></div>
+
+            <div class="row-label sub-label" data-row-key="exp_bueno">Bueno</div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_bueno" data-col="1" data-emoji="☺️"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_bueno" data-col="2" data-emoji="☺️"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_bueno" data-col="3" data-emoji="☺️"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_bueno" data-col="4" data-emoji="☺️"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_bueno" data-col="5" data-emoji="☺️"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_bueno" data-col="6" data-emoji="☺️"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_bueno" data-col="7" data-emoji="☺️"></div>
+            
+            <div class="row-label sub-label" data-row-key="exp_funcional">Funcional</div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_funcional" data-col="1" data-emoji="🙂"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_funcional" data-col="2" data-emoji="🙂"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_funcional" data-col="3" data-emoji="🙂"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_funcional" data-col="4" data-emoji="🙂"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_funcional" data-col="5" data-emoji="🙂"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_funcional" data-col="6" data-emoji="🙂"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_funcional" data-col="7" data-emoji="🙂"></div>
+
+            <div class="row-label sub-label" data-row-key="exp_basico">Básico</div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_basico" data-col="1" data-emoji="😕"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_basico" data-col="2" data-emoji="😕"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_basico" data-col="3" data-emoji="😕"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_basico" data-col="4" data-emoji="😕"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_basico" data-col="5" data-emoji="😕"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_basico" data-col="6" data-emoji="😕"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_basico" data-col="7" data-emoji="😕"></div>
+
+            <div class="row-label sub-label" data-row-key="exp_malo">Malo</div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_malo" data-col="1" data-emoji="😐"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_malo" data-col="2" data-emoji="😐"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_malo" data-col="3" data-emoji="😐"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_malo" data-col="4" data-emoji="😐"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_malo" data-col="5" data-emoji="😐"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_malo" data-col="6" data-emoji="😐"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_malo" data-col="7" data-emoji="😐"></div>
+
+            <div class="row-label sub-label" data-row-key="exp_odio">Lo odio</div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_odio" data-col="1" data-emoji="😡"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_odio" data-col="2" data-emoji="😡"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_odio" data-col="3" data-emoji="😡"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_odio" data-col="4" data-emoji="😡"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_odio" data-col="5" data-emoji="😡"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_odio" data-col="6" data-emoji="😡"></div>
+            <div class="cell interactive-cell experience-cell" data-row="exp_odio" data-col="7" data-emoji="😡"></div>
+
+            <!-- Fila Momentos de Dolor -->
+            <div class="row-label" data-row-key="dolor">Momentos de dolor</div>
+            <div class="cell editable" data-row="dolor" data-col="1" contenteditable="true"></div>
+            <div class="cell editable" data-row="dolor" data-col="2" contenteditable="true"></div>
+            <div class="cell editable" data-row="dolor" data-col="3" contenteditable="true"></div>
+            <div class="cell editable" data-row="dolor" data-col="4" contenteditable="true"></div>
+            <div class="cell editable" data-row="dolor" data-col="5" contenteditable="true"></div>
+            <div class="cell editable" data-row="dolor" data-col="6" contenteditable="true"></div>
+            <div class="cell editable" data-row="dolor" data-col="7" contenteditable="true"></div>
+
+            <!-- Fila Momentos de Verdad -->
+            <div class="row-label" data-row-key="verdad">Momentos de verdad</div>
+            <div class="cell editable" data-row="verdad" data-col="1" contenteditable="true"></div>
+            <div class="cell editable" data-row="verdad" data-col="2" contenteditable="true"></div>
+            <div class="cell editable" data-row="verdad" data-col="3" contenteditable="true"></div>
+            <div class="cell editable" data-row="verdad" data-col="4" contenteditable="true"></div>
+            <div class="cell editable" data-row="verdad" data-col="5" contenteditable="true"></div>
+            <div class="cell editable" data-row="verdad" data-col="6" contenteditable="true"></div>
+            <div class="cell editable" data-row="verdad" data-col="7" contenteditable="true"></div>
+
+            <!-- Fila Nivel de Esfuerzo (Título) -->
+            <div class="row-label" data-row-key="nivelEsfuerzo">Nivel de esfuerzo</div>
+            <div class="cell" colspan="7" style="background-color: #fcf8e3;">Línea de Esfuerzo</div>
+            
+            <!-- Filas de Marcas (Esfuerzo) -->
+            <div class="row-label sub-label" data-row-key="esfuerzo_alto">Alto</div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_alto" data-col="1"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_alto" data-col="2"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_alto" data-col="3"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_alto" data-col="4"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_alto" data-col="5"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_alto" data-col="6"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_alto" data-col="7"></div>
+            
+            <div class="row-label sub-label" data-row-key="esfuerzo_medio">Medio</div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_medio" data-col="1"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_medio" data-col="2"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_medio" data-col="3"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_medio" data-col="4"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_medio" data-col="5"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_medio" data-col="6"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_medio" data-col="7"></div>
+            
+            <div class="row-label sub-label" data-row-key="esfuerzo_bajo">Bajo</div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_bajo" data-col="1"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_bajo" data-col="2"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_bajo" data-col="3"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_bajo" data-col="4"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_bajo" data-col="5"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_bajo" data-col="6"></div>
+            <div class="cell interactive-cell mark-cell" data-row="esfuerzo_bajo" data-col="7"></div>
+
+            <!-- Fila Emociones -->
+            <div class="row-label" data-row-key="emociones">Emociones</div>
+            <div class="cell editable" data-row="emociones" data-col="1" contenteditable="true"></div>
+            <div class="cell editable" data-row="emociones" data-col="2" contenteditable="true"></div>
+            <div class="cell editable" data-row="emociones" data-col="3" contenteditable="true"></div>
+            <div class="cell editable" data-row="emociones" data-col="4" contenteditable="true"></div>
+            <div class="cell editable" data-row="emociones" data-col="5" contenteditable="true"></div>
+            <div class="cell editable" data-row="emociones" data-col="6" contenteditable="true"></div>
+            <div class="cell editable" data-row="emociones" data-col="7" contenteditable="true"></div>
+
+            <!-- Filas de Canales -->
+            <div class="row-label sub-label" data-row-key="canal_cas">📞 Línea telefónica CAS</div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_cas" data-col="1"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_cas" data-col="2"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_cas" data-col="3"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_cas" data-col="4"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_cas" data-col="5"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_cas" data-col="6"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_cas" data-col="7"></div>
+            
+            <div class="row-label sub-label" data-row-key="canal_whatsapp">💬 Chatbot WhatsApp</div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_whatsapp" data-col="1"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_whatsapp" data-col="2"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_whatsapp" data-col="3"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_whatsapp" data-col="4"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_whatsapp" data-col="5"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_whatsapp" data-col="6"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_whatsapp" data-col="7"></div>
+            
+            <div class="row-label sub-label" data-row-key="canal_correo_aportes">✉️ Correo Aportes</div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_aportes" data-col="1"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_aportes" data-col="2"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_aportes" data-col="3"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_aportes" data-col="4"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_aportes" data-col="5"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_aportes" data-col="6"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_aportes" data-col="7"></div>
+            
+            <div class="row-label sub-label" data-row-key="canal_crece">📞 Línea telefónica CRECE</div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_crece" data-col="1"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_crece" data-col="2"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_crece" data-col="3"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_crece" data-col="4"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_crece" data-col="5"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_crece" data-col="6"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_crece" data-col="7"></div>
+            
+            <div class="row-label sub-label" data-row-key="canal_correo_crece">✉️ Correo CRECE</div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_crece" data-col="1"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_crece" data-col="2"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_crece" data-col="3"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_crece" data-col="4"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_crece" data-col="5"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_crece" data-col="6"></div>
+            <div class="cell interactive-cell mark-cell" data-row="canal_correo_crece" data-col="7"></div>
+
+            <!-- Fila Verbatims -->
+            <div class="row-label" data-row-key="verbatims">Verbatims</div>
+            <div class="cell editable" data-row="verbatims" data-col="1" contenteditable="true"></div>
+            <div class="cell editable" data-row="verbatims" data-col="2" contenteditable="true"></div>
+            <div class="cell editable" data-row="verbatims" data-col="3" contenteditable="true"></div>
+            <div class="cell editable" data-row="verbatims" data-col="4" contenteditable="true"></div>
+            <div class="cell editable" data-row="verbatims" data-col="5" contenteditable="true"></div>
+            <div class="cell editable" data-row="verbatims" data-col="6" contenteditable="true"></div>
+            <div class="cell editable" data-row="verbatims" data-col="7" contenteditable="true"></div>
+        </div>
+    </div>
+
+    <!-- Custom Modal for New Map Name (Hidden by default) -->
+    <div id="newMapModal" class="modal-backdrop hidden">
+        <div class="modal-content">
+            <h3 class="modal-title">Crear Nuevo Mapa de Experiencia</h3>
+            <p>Introduce un título para tu nuevo mapa:</p>
+            <input type="text" id="newMapTitleInput" placeholder="Ej: Mapa de Onboarding Digital" class="modal-input">
+            <div class="modal-actions">
+                <button id="cancelCreateBtn" class="modal-btn cancel">Cancelar</button>
+                <button id="confirmCreateBtn" class="modal-btn primary">Crear Mapa</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bloque de Lógica JavaScript Modular con Firebase Firestore -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, serverTimestamp, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Inicialización de la aplicación
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        
+        // Referencias a elementos del DOM
+        const mapSelector = document.getElementById('mapSelector');
+        const mapTitleDisplay = document.getElementById('mapTitleDisplay');
+        const journeyMapElement = document.getElementById('journeyMap');
+
+        // Referencias del Modal
+        const newMapModal = document.getElementById('newMapModal');
+        const newMapTitleInput = document.getElementById('newMapTitleInput');
+        const confirmCreateBtn = document.getElementById('confirmCreateBtn');
+        const cancelCreateBtn = document.getElementById('cancelCreateBtn');
+
+        // Estado de la aplicación
+        let currentMapId = 'afiliacion_empresa_v1'; // ID de mapa por defecto
+        let currentMapTitle = 'Mapa de Afiliación de Empresa (Ejemplo)';
+        let isAuthReady = false;
+        let unsubscribeMapData = null; // Para desuscribirse del snapshot anterior
+        let userId = '';
+
+        // Constantes de Firestore
+        const METADATA_COLLECTION_PATH = `artifacts/${appId}/public/data/journey_maps_metadata`;
+        const DATA_COLLECTION_PATH = `artifacts/${appId}/public/data/journey_maps`;
+
+        // Referencia del documento de datos actual (Inicializado con el ID por defecto)
+        let mapDataRef = doc(db, DATA_COLLECTION_PATH, currentMapId);
+        
+        // --- AUTENTICACIÓN ---
+        onAuthStateChanged(auth, async (user) => {
+            if (!user) {
+                if (typeof __initial_auth_token !== 'undefined') {
+                    try {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } catch (error) {
+                        console.error("Error signing in with Custom Token:", error);
+                        await signInAnonymously(auth);
+                    }
+                } else {
+                    await signInAnonymously(auth);
+                }
+            }
+            userId = auth.currentUser?.uid || crypto.randomUUID();
+            isAuthReady = true;
+            console.log("Authentication ready. Starting listeners...");
+            setupMapMetadataListener();
+        });
+
+        // --- FUNCIONES DEL MODAL ---
+
+        /**
+         * Muestra el modal para obtener el título del nuevo mapa y devuelve una promesa.
+         * @returns {Promise<string|null>} El título ingresado o null si se cancela.
+         */
+        const showNewMapModal = () => {
+            return new Promise((resolve) => {
+                // Función de limpieza para evitar múltiples escuchadores
+                const cleanup = () => {
+                    confirmCreateBtn.removeEventListener('click', handleConfirm);
+                    cancelCreateBtn.removeEventListener('click', handleCancel);
+                    newMapTitleInput.removeEventListener('keydown', handleEnter);
+                    newMapModal.classList.add('hidden');
+                };
+
+                const handleConfirm = () => {
+                    const title = newMapTitleInput.value.trim();
+                    cleanup();
+                    resolve(title);
+                };
+
+                const handleCancel = () => {
+                    cleanup();
+                    resolve(null);
+                };
+                
+                const handleEnter = (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleConfirm();
+                    }
+                };
+
+                // Configurar y mostrar
+                newMapTitleInput.value = '';
+                newMapModal.classList.remove('hidden');
+                newMapTitleInput.focus();
+
+                confirmCreateBtn.addEventListener('click', handleConfirm);
+                cancelCreateBtn.addEventListener('click', handleCancel);
+                newMapTitleInput.addEventListener('keydown', handleEnter);
+            });
+        };
+
+
+        // --- FIREBASE: GESTIÓN DE METADATOS DE MAPAS (Selector) ---
+        const setupMapMetadataListener = () => {
+            const metadataCollection = collection(db, METADATA_COLLECTION_PATH);
+
+            onSnapshot(metadataCollection, (querySnapshot) => {
+                const maps = [];
+                let foundCurrentMap = false;
+
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    maps.push({ id: doc.id, title: data.title });
+                    if (doc.id === currentMapId) {
+                        currentMapTitle = data.title;
+                        foundCurrentMap = true;
+                    }
+                });
+
+                // 1. Manejar caso de 0 mapas: Crear el mapa de ejemplo si no hay ninguno.
+                if (maps.length === 0) {
+                    console.log("No maps found. Creating default example map.");
+                    createNewMap('Mapa de Afiliación de Empresa (Ejemplo)', 'afiliacion_empresa_v1', true); // El 'true' evita la modal
+                } 
+                
+                // 2. Manejar caso donde el currentMapId se borró o es el valor por defecto y ya hay mapas
+                else if (!foundCurrentMap) {
+                    currentMapId = maps[0].id;
+                    currentMapTitle = maps[0].title;
+                    loadMap(currentMapId, currentMapTitle);
+                }
+                
+                // 3. Si todo está bien, poblar el selector y asegurar el listener
+                populateMapSelector(maps);
+                mapTitleDisplay.innerText = currentMapTitle;
+                
+                // Asegurar que el listener de datos esté activo para el mapa actual
+                if (unsubscribeMapData === null || !foundCurrentMap) {
+                    setupRealtimeDataListener();
+                }
+
+            }, (error) => {
+                console.error("Error listening to map metadata:", error);
+            });
+        };
+
+        const populateMapSelector = (maps) => {
+            mapSelector.innerHTML = '';
+            maps.forEach(map => {
+                const option = document.createElement('option');
+                option.value = map.id;
+                option.textContent = map.title;
+                if (map.id === currentMapId) {
+                    option.selected = true;
+                }
+                mapSelector.appendChild(option);
+            });
+        };
+
+        const loadMap = (newMapId, newMapTitle) => {
+            // No hacer nada si es el mismo mapa.
+            if (newMapId === currentMapId) {
+                mapTitleDisplay.innerText = newMapTitle; // Asegurar el título
+                return;
+            }
+
+            currentMapId = newMapId;
+            currentMapTitle = newMapTitle;
+            mapTitleDisplay.innerText = currentMapTitle;
+            mapDataRef = doc(db, DATA_COLLECTION_PATH, currentMapId);
+            
+            // Desuscribirse del anterior listener de datos para evitar fugas
+            if (unsubscribeMapData) {
+                unsubscribeMapData();
+            }
+            // Iniciar el nuevo listener de datos
+            setupRealtimeDataListener();
+        };
+
+        const createNewMap = async (title, mapId = null, isDefault = false) => {
+            if (!isAuthReady) return;
+
+            let newMapTitle = title;
+            
+            // Si no se pasó un título (llamado por el botón)
+            if (!newMapTitle) {
+                newMapTitle = await showNewMapModal();
+            }
+            
+            if (!newMapTitle || newMapTitle.trim() === "") {
+                console.log("Creación de mapa cancelada o título vacío.");
+                return;
+            }
+
+            const newMapId = mapId || `map-${Date.now()}`;
+            const metadataRef = doc(db, METADATA_COLLECTION_PATH, newMapId);
+            const dataRef = doc(db, DATA_COLLECTION_PATH, newMapId);
+
+            try {
+                // 1. Guardar metadatos (necesario para que aparezca en el selector)
+                await setDoc(metadataRef, {
+                    title: newMapTitle.trim(),
+                    createdAt: serverTimestamp(),
+                    userId: userId,
+                });
+                
+                // 2. Guardar datos iniciales (vacíos)
+                await setDoc(dataRef, { data: {} }); 
+                
+                console.log(`Mapa creado con ID: ${newMapId} y Título: ${newMapTitle}`);
+                
+                // 3. Cambiar al nuevo mapa
+                loadMap(newMapId, newMapTitle.trim());
+
+            } catch (error) {
+                console.error("Error creating new map:", error);
+                // Usar una modal simple o mensaje en consola en lugar de alert
+                console.error("No se pudo crear el mapa. Revisa la consola para detalles de permisos o conexión.");
+            }
+        };
+
+        // --- FIREBASE: GESTIÓN DE DATOS DE LA CUADRÍCULA (Tiempo Real) ---
+        const saveToFirestore = async (rowKey, colIndex, value) => {
+            if (!isAuthReady) return; 
+
+            const updateObject = {};
+            updateObject[`data.${rowKey}.${colIndex}`] = value;
+            
+            try {
+                // Usamos setDoc con merge para actualizar solo los campos modificados.
+                await setDoc(mapDataRef, updateObject, { merge: true });
+
+            } catch (error) {
+                console.error("Error saving to Firestore:", error);
+            }
+        };
+
+        const setupRealtimeDataListener = () => {
+             // Limpiar todas las celdas antes de cargar el nuevo mapa
+            clearAllCells();
+
+            // Desuscribirse del anterior, si existe
+            if(unsubscribeMapData) {
+                unsubscribeMapData();
+                unsubscribeMapData = null;
+            }
+
+            // Usamos onSnapshot en mapDataRef que ya apunta al currentMapId
+            unsubscribeMapData = onSnapshot(mapDataRef, (docSnapshot) => {
+                if (docSnapshot.exists() && docSnapshot.data().data) {
+                    const data = docSnapshot.data().data;
+
+                    for (const rowKey in data) {
+                        for (const colIndex in data[rowKey]) {
+                            const value = data[rowKey][colIndex];
+                            
+                            const cell = document.querySelector(`.cell[data-row="${rowKey}"][data-col="${colIndex}"]`);
+                            
+                            if (cell) {
+                                // 1. Restablecer el estado visual a no seleccionado para el manejo de experiencia (exclusivo)
+                                if (cell.classList.contains('experience-cell')) {
+                                    // Limpiamos solo si no es la celda actual (para evitar parpadeo)
+                                    cell.classList.remove('selected');
+                                    cell.innerText = '';
+                                } else if (cell.classList.contains('mark-cell')) {
+                                    cell.classList.remove('selected');
+                                }
+                                
+                                if (cell.classList.contains('editable')) {
+                                    // Solo actualizamos si no estamos editando activamente
+                                    if (document.activeElement !== cell) {
+                                        cell.innerText = value || ''; 
+                                    }
+                                } else if (cell.classList.contains('interactive-cell')) {
+                                    if (value === true) {
+                                        cell.classList.add('selected');
+                                        if (cell.classList.contains('experience-cell')) {
+                                            cell.innerText = cell.dataset.emoji;
+                                        }
+                                    } 
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    console.log(`No data found for map: ${currentMapId}. Displaying empty template.`);
+                }
+            }, (error) => {
+                console.error("Error listening to map data:", error);
+            });
+        };
+
+        const clearAllCells = () => {
+            document.querySelectorAll('.cell').forEach(cell => {
+                cell.innerText = '';
+                cell.classList.remove('selected');
+            });
+            // Restaurar los textos de las celdas de Etapas (para la plantilla)
+             document.querySelector('.cell.consolidated[data-col="1"]').innerText = 'Afiliación de empresa';
+             document.querySelector('.cell.consolidated[data-col="5"]').innerText = 'Relacionamiento';
+             document.querySelector('.cell.consolidated[data-col="6"]').innerText = 'Pago de aportes';
+        };
+
+        // --- EXPORTAR A PDF ---
+        const exportToPDF = () => {
+            const { jsPDF } = window.jspdf;
+            const mapElement = document.getElementById('journeyMap');
+            const mapTitle = document.getElementById('mapTitleDisplay').innerText;
+            
+            // Ocultar bordes innecesarios para la captura de pantalla si es necesario
+            mapElement.style.border = 'none';
+
+            // Usar html2canvas para renderizar el elemento a un canvas
+            html2canvas(mapElement, {
+                scale: 2, // Aumentar la escala para mejor resolución
+                useCORS: true,
+                logging: false,
+                // Ignorar el área de controles de la app para el PDF
+                ignoreElements: (element) => element.classList.contains('controls')
+            }).then(canvas => {
+                // Restaurar bordes
+                mapElement.style.border = '1px solid #DFE1E6';
+
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF('l', 'mm', 'a4'); // 'l' para horizontal, A4 en milímetros
+                const imgWidth = 297; // Ancho A4 en mm (horizontal)
+                const pageHeight = 210; // Alto A4 en mm (horizontal)
+                const imgHeight = canvas.height * imgWidth / canvas.width;
+                let heightLeft = imgHeight;
+                let position = 0;
+                
+                // Agregar título
+                pdf.setFontSize(16);
+                pdf.text(mapTitle, 14, 15);
+                pdf.setFontSize(10);
+                pdf.text(`Exportado el: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}`, 14, 22);
+
+                position = 28; // Empezar la imagen después del título
+
+                // Recorrer el canvas si es más largo que una página
+                pdf.addImage(imgData, 'PNG', 5, position, imgWidth - 10, imgHeight);
+                heightLeft -= pageHeight;
+
+                while (heightLeft >= 0) {
+                    position = heightLeft - imgHeight;
+                    pdf.addPage();
+                    pdf.addImage(imgData, 'PNG', 5, position, imgWidth - 10, imgHeight);
+                    heightLeft -= pageHeight;
+                }
+
+                pdf.save(`${mapTitle.replace(/[^a-z0-9]/gi, '_')}.pdf`);
+            }).catch(error => {
+                console.error("Error during PDF generation:", error);
+                mapElement.style.border = '1px solid #DFE1E6';
+            });
+        };
+
+        // --- EVENT LISTENERS DEL DOM ---
+        document.addEventListener('DOMContentLoaded', () => {
+            // Listener para el selector de mapas
+            mapSelector.addEventListener('change', (e) => {
+                const newMapId = e.target.value;
+                const newMapTitle = e.target.options[e.target.selectedIndex].text;
+                loadMap(newMapId, newMapTitle);
+            });
+
+            // Listener para el botón de crear nuevo mapa
+            document.getElementById('createNewMapBtn').addEventListener('click', () => {
+                createNewMap();
+            });
+
+            // Listener para el botón de exportar a PDF
+            document.getElementById('exportPdfBtn').addEventListener('click', exportToPDF);
+
+
+            // --- Celdas Editables (Texto) ---
+            document.querySelectorAll('.editable').forEach(cell => {
+                cell.setAttribute('contenteditable', 'true');
+                
+                cell.addEventListener('blur', () => {
+                    const rowKey = cell.dataset.row;
+                    const colIndex = cell.dataset.col; 
+                    const value = cell.innerText.trim();
+                    saveToFirestore(rowKey, colIndex, value);
+                });
+                
+                cell.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        cell.blur(); 
+                    }
+                });
+            });
+
+            // --- Celdas de Experiencia (Emojis - Selección Exclusiva por Columna) ---
+            const experienceCells = document.querySelectorAll('.experience-cell');
+            experienceCells.forEach(cell => {
+                cell.addEventListener('click', () => {
+                    const currentColumn = cell.dataset.col;
+                    const emoji = cell.dataset.emoji;
+                    const rowKey = cell.dataset.row;
+                    const isSelected = cell.classList.contains('selected');
+
+                    // Deseleccionar todas las celdas de experiencia en la misma columna
+                    experienceCells.forEach(c => {
+                        if (c.dataset.col === currentColumn) {
+                            if (c.classList.contains('selected')) {
+                                c.classList.remove('selected');
+                                c.innerText = '';
+                                saveToFirestore(c.dataset.row, c.dataset.col, false); 
+                            }
+                        }
+                    });
+
+                    if (!isSelected) {
+                        cell.classList.add('selected');
+                        cell.innerText = emoji;
+                        saveToFirestore(rowKey, currentColumn, true); 
+                    }
+                });
+            });
+
+            // --- Celdas con Marca (Esfuerzo y Canales - Selección Múltiple) ---
+            const markCells = document.querySelectorAll('.mark-cell');
+            markCells.forEach(cell => {
+                cell.addEventListener('click', () => {
+                    const isSelected = !cell.classList.contains('selected'); // El estado al que cambiará
+                    
+                    cell.classList.toggle('selected');
+                    
+                    const rowKey = cell.dataset.row;
+                    const colIndex = cell.dataset.col;
+                    
+                    saveToFirestore(rowKey, colIndex, isSelected);
+                });
+            });
+        });
+    </script>
+</body>
+</html>
